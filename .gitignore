@@ -1,0 +1,11 @@
+# Binaries / build output
+/build/
+*.img
+*.bin
+*.elf
+*.o
+*.map
+
+# OS junk
+.DS_Store
+Thumbs.db
