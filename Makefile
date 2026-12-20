@@ -36,6 +36,7 @@ KERNEL_OBJS := \
 	$(OBJ)/heap.o \
 	$(OBJ)/vfs.o \
 	$(OBJ)/shell.o \
+	$(OBJ)/sched.o \
 	$(OBJ)/panic.o
 
 KERNEL_BIN := $(BUILD)/kernel.bin

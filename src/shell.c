@@ -13,12 +13,16 @@
 #include "pmm.h"
 #include "heap.h"
 #include "exit.h"
+#include "sched.h"
 
 #define SHELL_LINE_MAX 128
 
 static char input_getchar(void)
 {
-    char c = keyboard_getc();
+    char c;
+
+    sched_yield();
+    c = keyboard_getc();
     if (c != 0)
         return c;
     return serial_getc();
@@ -86,7 +90,7 @@ static void dispatch(char *line)
         return;
 
     if (strcmp(command, "help") == 0) {
-        kprintf("commands: help ls cat touch mkdir write rm clear mem uptime version test exit\n");
+        kprintf("commands: help ls cat touch mkdir write rm clear mem uptime version test sched ps exit\n");
     } else if (strcmp(command, "ls") == 0) {
         char *path = next_token(&cursor);
         vfs_ls(path ? path : "/");
@@ -137,6 +141,10 @@ static void dispatch(char *line)
         kprintf("LinOS-Lite 0.1 (M4)\n");
     } else if (strcmp(command, "test") == 0) {
         vfs_selftest();
+    } else if (strcmp(command, "sched") == 0) {
+        sched_selftest();
+    } else if (strcmp(command, "ps") == 0) {
+        sched_ps();
     } else if (strcmp(command, "exit") == 0) {
         kprintf("[M4] shell exit ok\n");
         qemu_exit_success();

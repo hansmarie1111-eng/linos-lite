@@ -13,6 +13,7 @@ import sys
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_64, UC_HOOK_INSN, UC_HOOK_MEM_UNMAPPED, UC_HOOK_INTR
 from unicorn.x86_const import (
     UC_X86_REG_RSP, UC_X86_REG_RBP, UC_X86_REG_RFLAGS, UC_X86_REG_RIP,
+    UC_X86_REG_RAX,
     UC_X86_INS_OUT, UC_X86_INS_IN,
 )
 
@@ -33,6 +34,8 @@ DEFAULT_EXPECT = [
     '[M3] pmm ok',
     '[M3] heap ok',
     '[M3] memory self-test: PASS',
+    '[M5] scheduler ok',
+    '[M5] scheduler self-test: PASS',
     '[M4] vfs ok',
     '[M4] vfs self-test: PASS',
     '[M4] shell ready',
@@ -118,15 +121,17 @@ def main():
             uc.emu_stop()
 
     def hook_in(uc, port, size, user):
+        value = 0xFF
         if COM1 <= port < COM1 + 8:
             off = port - COM1
             if off == 0:
-                return rx.pop(0) if rx else 0
-            if off == 5:
-                return 0x20 | (0x01 if rx else 0)
-        if port == 0x60:
-            return 0
-        return 0xFF
+                value = rx.pop(0) if rx else 0
+            elif off == 5:
+                value = 0x20 | (0x01 if rx else 0)
+        elif port == 0x60:
+            value = 0
+        uc.reg_write(UC_X86_REG_RAX, value)
+        return value
 
     def hook_unmapped(uc, access, address, size, value, user):
         base = address & ~0xFFF

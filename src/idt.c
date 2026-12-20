@@ -7,6 +7,7 @@
 #include "pit.h"
 #include "keyboard.h"
 #include "paging.h"
+#include "sched.h"
 #include "panic.h"
 #include "printf.h"
 #include "string.h"
@@ -68,6 +69,7 @@ void isr_handler(isr_regs_t *regs)
 
     if (vector == 0x20) {
         pit_on_tick();
+        sched_tick();
         pic_eoi(PIC_IRQ_TIMER);
         return;
     }

@@ -18,6 +18,7 @@
 #include "heap.h"
 #include "vfs.h"
 #include "shell.h"
+#include "sched.h"
 
 static void selftest(void)
 {
@@ -135,6 +136,7 @@ void kmain(void)
     pmm_init();
     heap_init();
     vfs_init();
+    sched_init();
     cpu_sti();
 
     selftest();

@@ -10,4 +10,6 @@ test
 mem
 uptime
 version
+sched
+ps
 exit
