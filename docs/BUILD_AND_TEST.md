@@ -57,6 +57,8 @@ make smoke
 make audit
 make test-kernel
 make test-qemu
+make test-docker
+make test-wsl
 ```
 
 `make test-qemu` is optional and needs QEMU:
@@ -66,6 +68,32 @@ make test-qemu QEMU=/path/to/qemu-system-x86_64
 ```
 
 On the development host QEMU was blocked by Windows Smart App Control, so `make test-qemu` cannot run there. `make test` is the supported no-root verification path and passes without QEMU.
+
+## Container QEMU test (Docker / WSL)
+
+When QEMU is blocked on the host but a container runtime is available, the same
+BIOS boot test can run inside a Linux container. The container only hosts
+plain TCG QEMU; the kernel boots from the raw image and shuts down through
+`isa-debug-exit` (exit code 33).
+
+```sh
+make test-docker   # docker run -v <repo>:/work ubuntu:24.04
+make test-wsl      # wsl -e bash -lc ... via /mnt/<drive>/...
+```
+
+Notes:
+
+- The repository root is bind-mounted at `/work` (Docker) or reached through
+  `/mnt/<drive>` (WSL); `tools/test_input.txt` is piped to COM1.
+- First run pulls the container image (default `ubuntu:24.04`) and installs
+  `qemu-system-x86`; later runs reuse the installed package.
+- WSL needs root/sudo for the one-time install, or run once as
+  `wsl -u root` before using `make test-wsl`.
+- `tools/test_docker.py` supports `--backend docker|wsl`, `--container <image>`,
+  and `--timeout <seconds>`, and honors a `DOCKER` environment variable for
+  the docker CLI.
+- Exit codes: `0` all markers + clean exit, `1` boot/assertion failure,
+  `2` runtime unavailable (Docker daemon stopped, WSL not installed).
 
 ## Expected QEMU serial markers
 

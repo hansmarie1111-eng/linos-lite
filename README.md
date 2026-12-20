@@ -92,10 +92,14 @@ selftest: PASS
 make test       # default; no QEMU, no root
 make audit      # static checks + image audit
 make smoke      # image/symbol smoke checks
-make test-qemu  # optional real BIOS/QEMU boot test
+make test-qemu  # optional real BIOS/QEMU boot test on the host
+make test-docker # BIOS/QEMU boot test inside a Docker container
+make test-wsl    # BIOS/QEMU boot test inside WSL2
 ```
 
 `make test-qemu` expects `qemu-system-x86_64` on PATH, or pass `QEMU=/path/to/qemu-system-x86_64`. On the development machine, Windows Smart App Control blocked QEMU, so the default test path executes the 64-bit kernel in Unicorn and verifies serial markers, device port writes, scheduler ordering, VFS commands, and clean exit. This is the supported no-root validation path.
+
+If QEMU is blocked but you have a container runtime, `make test-docker` runs the real BIOS/QEMU boot test inside a Docker container (`ubuntu:24.04` by default, QEMU installed on first use; override with `--container` via `tools/test_docker.py`). `make test-wsl` does the same inside WSL2 via `/mnt/c/...` paths. Both exit `33` (the `isa-debug-exit` success value) and print the same marker assertions as `make test-qemu`.
 
 ## Flash to USB
 
@@ -128,7 +132,8 @@ tools/smoke.py          image/symbol smoke test
 tools/static_checks.py  source/build configuration checks
 tools/image_audit.py    flashable raw image audit
 tools/test_kernel_unicorn.py  no-QEMU kernel/serial test
-tools/test_qemu.py      optional real QEMU boot test
+tools/test_qemu.py      optional real QEMU boot test on the host
+tools/test_docker.py    QEMU boot test in a Docker/WSL container
 docs/                   architecture, build/test, flashing, roadmap
 ```
 

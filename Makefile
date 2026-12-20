@@ -52,7 +52,7 @@ QEMUFLAGS := -m 256M -no-reboot -display none -serial stdio \
 	-drive file=$(IMAGE),format=raw,if=ide \
 	-device isa-debug-exit,iobase=0xf4,iosize=0x04
 
-.PHONY: all clean image usb dist run smoke audit test test-kernel test-qemu
+.PHONY: all clean image usb dist run smoke audit test test-kernel test-qemu test-docker test-wsl
 
 all: dist
 
@@ -111,10 +111,20 @@ test-kernel: $(KERNEL_BIN)
 test: smoke audit test-kernel
 	@echo ""
 	@echo "ALL TESTS PASS (no QEMU required)."
-	@echo "For a real BIOS/QEMU boot test run: make test-qemu"
+	@echo "Real BIOS/QEMU boot test: make test-qemu,"
+	@echo "or in a container: make test-docker / make test-wsl"
 
 test-qemu: $(IMAGE)
 	$(PYTHON) tools/test_qemu.py "$(QEMU)" "$(IMAGE)" tools/test_input.txt
+
+# Container backends for hosts where QEMU cannot run directly (Smart App
+# Control, no root). The container only hosts QEMU; it boots the raw image
+# and exits through isa-debug-exit. First run pulls/installs QEMU inside.
+test-docker: $(IMAGE)
+	$(PYTHON) tools/test_docker.py "$(IMAGE)" tools/test_input.txt --backend docker
+
+test-wsl: $(IMAGE)
+	$(PYTHON) tools/test_docker.py "$(IMAGE)" tools/test_input.txt --backend wsl
 
 clean:
 	@$(PYTHON) -c "import shutil; shutil.rmtree('$(BUILD)', ignore_errors=True)"
