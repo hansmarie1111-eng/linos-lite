@@ -135,6 +135,9 @@ the native ELF pipeline automatically:
 - **Windows without admin**: MSYS2 into a user-writable folder, then
   `run-tests.ps1`
 
+To publish a version of this repo (GitHub Releases + assets), see
+`docs/RELEASE.md`.
+
 `make bundle` creates `linos-lite-src.tar.gz` — the whole repo including the
 `dist/` artifacts. On the target machine:
 
@@ -189,8 +192,10 @@ docs/                   architecture, build/test, flashing, roadmap
 - `entry.asm` builds identity-mapped 2 MiB pages for the first 4 GiB at `0x01000000`, enables PAE/LME/paging, loads the long-mode GDT, and calls `kmain`.
 - `paging_init()` later splits the first 2 MiB into 4 KiB pages at `0x01006000`; page 0 stays unmapped as a null pointer guard.
 - The release build avoids embedded timestamps, so repeated clean builds produce byte-identical images.
-- The host is unable to use `objcopy` reliably here, so GCC and `ld -m i386pep` emit PE32+ and `tools/pe2flat.py` extracts the flat kernel image.
+- PE32+ objects are extracted with `tools/pe2flat.py` instead of `objcopy`
+  (Windows Smart App Control blocks the MSYS2 binutils on some hosts); on
+  Linux/macOS the ELF pipeline uses `tools/elf2flat.py`.
 
 ## License
 
-Hobby/educational project. See source files.
+MIT — see [LICENSE](LICENSE). Hobby/educational project, provided as-is.

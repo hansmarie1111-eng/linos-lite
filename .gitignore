@@ -10,6 +10,8 @@
 !/dist/*.map
 __pycache__/
 *.pyc
+.venv/
+venv/
 linos-lite-src.tar.gz
 
 # OS junk

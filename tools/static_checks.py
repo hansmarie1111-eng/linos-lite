@@ -25,7 +25,7 @@ def main():
     required = [
         'Makefile', 'README.md',
         'docs/ARCHITECTURE.md', 'docs/FLASHING.md', 'docs/BUILD_AND_TEST.md',
-        'docs/ROADMAP.md',
+        'docs/ROADMAP.md', 'docs/RELEASE.md',
         'tools/mkimg.py', 'tools/pe2flat.py', 'tools/elf2flat.py',
         'tools/test_kernel_unicorn.py', 'tools/test_input.txt',
         'tools/image_audit.py', 'tools/static_checks.py',
