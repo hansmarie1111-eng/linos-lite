@@ -6,6 +6,7 @@
 #include "pic.h"
 #include "pit.h"
 #include "keyboard.h"
+#include "paging.h"
 #include "panic.h"
 #include "printf.h"
 #include "string.h"
@@ -78,6 +79,11 @@ void isr_handler(isr_regs_t *regs)
     if (vector >= 0x20 && vector < 0x30) {
         kprintf("[M2] unexpected irq %u\n", (unsigned)vector);
         pic_eoi((u8)(vector - 0x20));
+        return;
+    }
+    if (vector == 14) {
+        last_exception = vector;
+        page_fault_handler(regs);
         return;
     }
 

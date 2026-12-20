@@ -28,6 +28,11 @@ DEFAULT_EXPECT = [
     '[M2] pit ok',
     '[M2] keyboard ok',
     '[M2] keyboard queue test: PASS',
+    '[M3] paging ok',
+    '[M3] null guard ok',
+    '[M3] pmm ok',
+    '[M3] heap ok',
+    '[M3] memory self-test: PASS',
     'selftest: PASS',
     'KERNEL READY',
 ]

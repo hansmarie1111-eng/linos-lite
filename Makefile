@@ -31,6 +31,9 @@ KERNEL_OBJS := \
 	$(OBJ)/pic.o \
 	$(OBJ)/pit.o \
 	$(OBJ)/keyboard.o \
+	$(OBJ)/pmm.o \
+	$(OBJ)/paging.o \
+	$(OBJ)/heap.o \
 	$(OBJ)/panic.o
 
 KERNEL_BIN := $(BUILD)/kernel.bin

@@ -33,6 +33,13 @@ static inline void cpu_sti(void)
     __asm__ __volatile__("sti" ::: "memory");
 }
 
+static inline u64 cpu_read_cr0(void)
+{
+    u64 value;
+    __asm__ __volatile__("mov %%cr0, %0" : "=r"(value));
+    return value;
+}
+
 static inline u64 cpu_read_cr3(void)
 {
     u64 value;

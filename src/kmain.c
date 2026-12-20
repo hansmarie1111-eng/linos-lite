@@ -13,6 +13,9 @@
 #include "pic.h"
 #include "pit.h"
 #include "keyboard.h"
+#include "pmm.h"
+#include "paging.h"
+#include "heap.h"
 
 static void selftest(void)
 {
@@ -57,6 +60,56 @@ static void m2_selftest(void)
     kprintf("[M2] keyboard queue test: %s\n", failed ? "FAIL" : "PASS");
 }
 
+static void m3_selftest(void)
+{
+    int failed = 0;
+    const u64 test_virtual = 0x001FF000ULL;
+
+    u64 physical = pmm_alloc_page();
+    if (physical == 0 || !paging_is_mapped(physical))
+        failed++;
+    if (!paging_map_page(test_virtual, physical, PAGE_PRESENT | PAGE_RW))
+        failed++;
+
+    if (paging_mapped_physical(test_virtual) != physical)
+        failed++;
+
+    /* Only exercise CPU translation when paging is actually enabled. The
+     * Unicorn harness starts at kmain with flat addressing for portability. */
+    if ((cpu_read_cr0() & 0x80000000ULL) != 0) {
+        volatile u64 *mapped = (volatile u64 *)(unsigned long long)test_virtual;
+        volatile u64 *direct = (volatile u64 *)(unsigned long long)physical;
+        *mapped = 0xABCDEF0123456789ULL;
+        if (*direct != 0xABCDEF0123456789ULL)
+            failed++;
+    }
+
+    paging_unmap_page(test_virtual);
+    if (paging_is_mapped(test_virtual))
+        failed++;
+    paging_map_page(test_virtual, test_virtual, PAGE_PRESENT | PAGE_RW);
+    pmm_free_page(physical);
+
+    u8 *a = (u8 *)kmalloc(16);
+    u8 *b = (u8 *)kmalloc(64);
+    if (a == 0 || b == 0)
+        failed++;
+    else {
+        memset(a, 0x5A, 16);
+        memset(b, 0xA5, 64);
+        if (a[0] != 0x5A || a[15] != 0x5A || b[0] != 0xA5 || b[63] != 0xA5)
+            failed++;
+        kfree(a);
+        kfree(b);
+    }
+    if (heap_allocations() != 0)
+        failed++;
+    if (!paging_null_guard_ok())
+        failed++;
+
+    kprintf("[M3] memory self-test: %s\n", failed ? "FAIL" : "PASS");
+}
+
 void kmain(void)
 {
     serial_init();
@@ -76,10 +129,14 @@ void kmain(void)
     pic_init();
     pit_init();
     keyboard_init();
+    paging_init();
+    pmm_init();
+    heap_init();
     cpu_sti();
 
     selftest();
     m2_selftest();
+    m3_selftest();
 
     kprintf("\nKERNEL READY\n");
     qemu_exit_success();
