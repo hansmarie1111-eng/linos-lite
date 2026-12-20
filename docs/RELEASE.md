@@ -27,11 +27,17 @@ The local tag `v1.0.0` travels with the release step below.
 make bundle          # -> linos-lite-src.tar.gz (whole repo incl. dist/ artifacts)
 ```
 
-Upload these as release assets:
+Upload these as release assets (GitHub's upload dialog rejects `.img` and
+`.tar.gz` — package them as ZIP):
 
-- `linos-lite-src.tar.gz` (source, includes the prebuilt `dist/` images)
-- `dist/linos-lite.img` (1 MiB raw MBR image, direct boot test)
-- `dist/linos-lite-usb.img` (4 MiB raw MBR image, flash to USB)
+- `linos-lite-src-vX.Y.Z.zip` (source tarball, includes the prebuilt `dist/` images)
+- `linos-lite-images-vX.Y.Z.zip` (both raw MBR images, names preserved inside)
+
+```sh
+make bundle
+Compress-Archive linos-lite-src.tar.gz linos-lite-src-v1.0.0.zip
+Compress-Archive dist/linos-lite.img dist/linos-lite-usb.img linos-lite-images-v1.0.0.zip
+```
 
 ### 4. Publish the release
 
@@ -41,7 +47,7 @@ notes below, attach the three assets, **Publish**.
 Or with the GitHub CLI (no web UI needed):
 
 ```sh
-gh release create v1.0.0 linos-lite-src.tar.gz dist/linos-lite.img dist/linos-lite-usb.img \
+gh release create v1.0.0 linos-lite-src-v1.0.0.zip linos-lite-images-v1.0.0.zip \
   --title "v1.0.0 - first public build" --generate-notes
 ```
 
@@ -78,6 +84,6 @@ Expected SHA256 (deterministic build, v1.0.0):
 3. `git add -A && git commit -m "vX.Y.Z - <summary>"`.
 4. `git tag -a vX.Y.Z -m "vX.Y.Z - <summary>"`.
 5. `git push origin master --tags`.
-6. `make bundle`, then publish the release with the tarball + the two
-   `dist/` images as assets; update the SHA256 block in the notes for the
-   new deterministic images.
+6. `make bundle`, repack as ZIPs (GitHub rejects `.img`/`.tar.gz` uploads),
+   then publish the release with the source + images ZIPs as assets; update
+   the SHA256 block in the notes for the new deterministic images.

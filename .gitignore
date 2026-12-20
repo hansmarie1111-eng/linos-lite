@@ -13,6 +13,8 @@ __pycache__/
 .venv/
 venv/
 linos-lite-src.tar.gz
+linos-lite-src-v*.zip
+linos-lite-images-v*.zip
 
 # OS junk
 .DS_Store
