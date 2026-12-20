@@ -1,86 +1,110 @@
 # LinOS-Lite
 # Build produces a bootable raw disk image: build/linos-lite.img
-# Requires: nasm, x86_64-elf-capable clang (or gcc) - see Makefile vars.
-# Host tools: python3 (for flat-binary linker/image packer), make
 
-# Toolchain (WinLibs LLVM/MinGW, as used in this workspace)
-TOOLBIN ?= C:/Users/linus.PC-LINUS/AppData/Local/Microsoft/WinGet/Packages/BrechtSanders.WinLibs.POSIX.MSVCRT.LLVM_Microsoft.Winget.Source_8wekyb3d8bbwe/mingw64/bin
-CC      := $(TOOLBIN)/clang.exe
-NASM    := $(TOOLBIN)/nasm.exe
-PYTHON  ?= python
+# Toolchain. The defaults work on the development machine; override with, e.g.,
+# make TOOLBIN=/usr/bin NASM=nasm PYTHON=python3 on other systems.
+TOOLBIN ?= C:/msys64/ucrt64/bin
+CC      := $(TOOLBIN)/gcc.exe
+LD      := $(TOOLBIN)/ld.exe
+NASM    ?= C:/msys64/clang64/bin/nasm.exe
+PYTHON  ?= py -3
 
-CFLAGS := -target x86_64-unknown-none-elf -std=gnu17 -Wall -Wextra -Werror \
+CFLAGS := -std=gnu17 -Wall -Wextra -Werror \
 	-ffreestanding -fno-stack-protector -mno-red-zone -mno-sse -mno-mmx -mno-sse2 -mno-80387 \
-	-fno-asynchronous-unwind-tables -fno-exceptions -fno-pic -fno-pie -O2 \
+	-m64 -fno-asynchronous-unwind-tables -fno-exceptions -fno-pic -fno-pie -O2 \
 	-Iinclude
 
 BUILD := build
 OBJ   := $(BUILD)/obj
 
 KERNEL_OBJS := \
-	$(OBJ)/entry.elf.o \
-	$(OBJ)/kmain.elf.o \
-	$(OBJ)/console.elf.o \
-	$(OBJ)/serial.elf.o \
-	$(OBJ)/printf.elf.o \
-	$(OBJ)/string.elf.o \
-	$(OBJ)/exit.elf.o
+	$(OBJ)/entry.o \
+	$(OBJ)/isr.o \
+	$(OBJ)/kmain.o \
+	$(OBJ)/console.o \
+	$(OBJ)/serial.o \
+	$(OBJ)/printf.o \
+	$(OBJ)/string.o \
+	$(OBJ)/exit.o \
+	$(OBJ)/gdt.o \
+	$(OBJ)/idt.o \
+	$(OBJ)/pic.o \
+	$(OBJ)/pit.o \
+	$(OBJ)/keyboard.o \
+	$(OBJ)/panic.o
 
 KERNEL_BIN := $(BUILD)/kernel.bin
+KERNEL_PE  := $(BUILD)/kernel.pe
 BOOT_BIN   := $(BUILD)/boot.bin
 IMAGE      := $(BUILD)/linos-lite.img
 USB_IMAGE  := $(BUILD)/linos-lite-usb.img
+LINKMAP    := $(BUILD)/kernel.linkmap
 MAP        := $(BUILD)/kernel.map
 
 QEMU ?= qemu-system-x86_64
-QEMUFLAGS := -m 256M -nographic -serial stdio -drive file=$(IMAGE),format=raw,if=ide -device isa-debug-exit,iobase=0xf4,iosize=0x04 -no-reboot
+QEMUFLAGS := -m 256M -no-reboot -display none -serial stdio \
+	-drive file=$(IMAGE),format=raw,if=ide \
+	-device isa-debug-exit,iobase=0xf4,iosize=0x04
 
-.PHONY: all clean image usb run smoke test test-qemu
+.PHONY: all clean image usb run smoke audit test test-kernel test-qemu
 
 all: $(IMAGE)
 
 $(OBJ):
-	@mkdir -p $(OBJ)
+	@$(PYTHON) -c "import os; os.makedirs('$(OBJ)', exist_ok=True)"
 
-$(OBJ)/%.elf.o: src/%.c | $(OBJ)
+$(OBJ)/%.o: src/%.c | $(OBJ)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-$(OBJ)/entry.elf.o: src/entry.asm | $(OBJ)
-	$(NASM) -f elf64 -o $@ $<
+$(OBJ)/entry.o: src/entry.asm | $(OBJ)
+	$(NASM) -f win64 -o $@ $<
 
-$(KERNEL_BIN): $(KERNEL_OBJS) tools/linkflat.py
-	$(PYTHON) tools/linkflat.py -o $@ -e kernel_entry --base 0x100000 -map $(MAP) $(KERNEL_OBJS)
+$(OBJ)/isr.o: src/isr.asm | $(OBJ)
+	$(NASM) -f win64 -o $@ $<
+
+$(KERNEL_PE): $(KERNEL_OBJS) | $(OBJ)
+	$(LD) -m i386pep -nostdlib --image-base 0x100000 -e kernel_entry \
+		-Map $(LINKMAP) -o $@ $(KERNEL_OBJS)
+
+$(KERNEL_BIN): $(KERNEL_PE) tools/pe2flat.py
+	$(PYTHON) tools/pe2flat.py $(KERNEL_PE) $@ --base 0x100000 \
+		--linkmap $(LINKMAP) --map $(MAP)
 
 $(BOOT_BIN): boot/bootloader.asm $(KERNEL_BIN)
-	$(eval KSECTORS := $(shell $(PYTHON) -c "import os,math; s=os.path.getsize('$(KERNEL_BIN)'); print(int(math.ceil(s/512.0)))"))
+	$(eval KSECTORS := $(shell $(PYTHON) -c "import math,os; print((os.path.getsize('$(KERNEL_BIN)')+511)//512)"))
 	$(NASM) -f bin -DKERNEL_SECTORS=$(KSECTORS) -o $@ $<
 
 $(IMAGE): $(BOOT_BIN) $(KERNEL_BIN) tools/mkimg.py
 	$(PYTHON) tools/mkimg.py $(BOOT_BIN) $(KERNEL_BIN) $@
-	@cp -f $@ $(BUILD)/os.img
+	@$(PYTHON) -c "import shutil; shutil.copyfile('$(IMAGE)', '$(BUILD)/os.img')"
 
-# Flashable USB/disk image (raw). Same content, padded to 4MiB for convenience.
 usb: $(IMAGE)
-	$(PYTHON) -c "import shutil,os; d=open('$(IMAGE)','rb').read(); t=4*1024*1024; d=d+(b'\x00'*(t-len(d))) if len(d)<t else d; open('$(USB_IMAGE)','wb').write(d); print('usb image:', '$(USB_IMAGE)', len(d), 'bytes')"
+	$(PYTHON) -c "d=open('$(IMAGE)','rb').read(); n=4*1024*1024; d=d+b'\x00'*(n-len(d)) if len(d)<n else d; open('$(USB_IMAGE)','wb').write(d); print('usb image:', '$(USB_IMAGE)', len(d), 'bytes')"
 
 image: $(IMAGE)
 
 run: $(IMAGE)
 	$(QEMU) $(QEMUFLAGS)
 
-# Smoke test without QEMU: validates boot signature, image layout, symbols.
 smoke: $(IMAGE)
 	$(PYTHON) tools/smoke.py $(IMAGE) $(MAP)
 
-# Default test: always runs smoke checks (no QEMU required).
-# For real boot verification, run: make test-qemu
-test: smoke
+audit: $(IMAGE) usb
+	$(PYTHON) tools/static_checks.py .
+	$(PYTHON) tools/image_audit.py $(IMAGE) $(USB_IMAGE)
+
+test-kernel: $(KERNEL_BIN)
+	$(PYTHON) tools/test_kernel_unicorn.py $(KERNEL_BIN) $(MAP)
+
+# The default test does not require QEMU. It executes the kernel in Unicorn,
+# checks serial assertions, and audits the flashable raw image.
+test: smoke audit test-kernel
 	@echo ""
-	@echo "NOTE: QEMU runtime boot test not executed by default in this environment."
-	@echo "Run 'make test-qemu' on a machine with QEMU available."
+	@echo "ALL TESTS PASS (no QEMU required)."
+	@echo "For a real BIOS/QEMU boot test run: make test-qemu"
 
 test-qemu: $(IMAGE)
 	$(PYTHON) tools/test_qemu.py "$(QEMU)" "$(IMAGE)"
 
 clean:
-	rm -rf $(BUILD)
+	@$(PYTHON) -c "import shutil; shutil.rmtree('$(BUILD)', ignore_errors=True)"

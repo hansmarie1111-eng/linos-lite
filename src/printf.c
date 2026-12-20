@@ -74,7 +74,7 @@ int kprintf(const char *fmt, ...)
         case 'd':
         case 'i': {
             i64 v = is_long
-                ? (i64)va_arg(ap, u64)
+                ? (i64)va_arg(ap, long long)
                 : (i32)va_arg(ap, int);
             if (v < 0) {
                 console_putc('-');
@@ -90,7 +90,8 @@ int kprintf(const char *fmt, ...)
         }
 
         case 'u': {
-            u64 v = is_long ? va_arg(ap, u64) : (u32)va_arg(ap, unsigned);
+            u64 v = is_long ? (u64)va_arg(ap, unsigned long long)
+                            : (u32)va_arg(ap, unsigned);
             u64 n = u64_to_str(numbuf, v, 10, 0);
             for (u64 i = 0; i < n; i++) {
                 console_putc(numbuf[i]);
@@ -100,7 +101,8 @@ int kprintf(const char *fmt, ...)
         }
 
         case 'x': {
-            u64 v = is_long ? va_arg(ap, u64) : (u32)va_arg(ap, unsigned);
+            u64 v = is_long ? (u64)va_arg(ap, unsigned long long)
+                            : (u32)va_arg(ap, unsigned);
             u64 n = u64_to_str(numbuf, v, 16, upper);
             for (u64 i = 0; i < n; i++) {
                 console_putc(numbuf[i]);

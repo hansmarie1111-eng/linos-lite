@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------
- * Kernel main (M1): serial + VGA console bring-up, basic self-tests.
+ * Kernel main (M2): console/serial, descriptor tables, PIC/PIT, keyboard.
  * ------------------------------------------------------------------------- */
 #include "types.h"
 #include "serial.h"
@@ -7,26 +7,28 @@
 #include "printf.h"
 #include "string.h"
 #include "exit.h"
+#include "io.h"
+#include "gdt.h"
+#include "idt.h"
+#include "pic.h"
+#include "pit.h"
+#include "keyboard.h"
 
 static void selftest(void)
 {
     int failed = 0;
 
-    /* 1. 64-bit integer formatting. */
     u64 big = 0xDEADBEEFULL;
     kprintf("[test] u64 hex  = 0x%lX  (expect 0xDEADBEEF)\n", (unsigned long long)big);
     if (big != 0xDEADBEEFULL)
         failed++;
 
-    /* 2. signed integers. */
     kprintf("[test] int32    = %d (expect -42), %ld (expect 2000000000)\n",
-            (int)-42, (long)2000000000L);
+            (int)-42, (long long)2000000000LL);
 
-    /* 3. pointer printing. */
     static char probe = 'q';
     kprintf("[test] ptr      = %p (probe=%c)\n", (void *)&probe, probe);
 
-    /* 4. memory helpers. */
     char buf[32];
     memset(buf, 0, sizeof(buf));
     memcpy(buf, "hello", 5);
@@ -40,6 +42,21 @@ static void selftest(void)
         kprintf("selftest: FAIL (%d)\n", failed);
 }
 
+static void m2_selftest(void)
+{
+    int failed = 0;
+
+    keyboard_inject(0x1E);      /* scancode for 'a' */
+    if (keyboard_getc() != 'a')
+        failed++;
+    if (keyboard_available())
+        failed++;
+    if (idt_last_exception() != 0)
+        failed++;
+
+    kprintf("[M2] keyboard queue test: %s\n", failed ? "FAIL" : "PASS");
+}
+
 void kmain(void)
 {
     serial_init();
@@ -50,19 +67,23 @@ void kmain(void)
     console_puts("[M1] console ok\n");
     console_puts("\n");
 
-    kprintf("LinOS-Lite M1 - boot + console + serial\n");
+    kprintf("LinOS-Lite M2 - interrupts and devices\n");
     kprintf("Build: %s %s\n", __DATE__, __TIME__);
     kprintf("\n");
 
+    gdt_init();
+    idt_init();
+    pic_init();
+    pit_init();
+    keyboard_init();
+    cpu_sti();
+
     selftest();
+    m2_selftest();
 
     kprintf("\nKERNEL READY\n");
-
-    /* Exit QEMU cleanly when run under isa-debug-exit. */
     qemu_exit_success();
 
-    /* If not running under QEMU debug-exit, just halt. */
-    for (;;) {
+    for (;;)
         __asm__ __volatile__("hlt");
-    }
 }
