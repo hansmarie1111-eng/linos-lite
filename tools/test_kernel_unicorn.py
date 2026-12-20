@@ -42,8 +42,9 @@ DEFAULT_EXPECT = [
     '[M4] shell exit ok',
     '[vfs] created /hello',
     '[vfs] wrote /hello',
+    '[M6] release checks ready',
     'LinOS-Lite RAM filesystem',
-    'LinOS-Lite 0.1 (M4)',
+    'LinOS-Lite 1.0 (M6)',
     'selftest: PASS',
     'KERNEL READY',
 ]

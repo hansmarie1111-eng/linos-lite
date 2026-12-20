@@ -1,35 +1,58 @@
 #!/usr/bin/env python3
-"""Minimal static checks for the kernel/boot sources (no QEMU)."""
-import sys, os, glob
+"""Static source/tooling checks for LinOS-Lite (no QEMU, no root)."""
+import glob
+import os
+import sys
+
 
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else '.'
     ok = True
+
     def check(name, cond, msg=''):
         nonlocal ok
         print(('[OK]   ' if cond else '[FAIL] ') + name + ('' if cond else f'  ({msg})'))
-        if not cond: ok=False
+        if not cond:
+            ok = False
 
-    # banned patterns in C/ASM (not docs)
     banned = ['TODO', 'FIXME', 'stub', 'not implemented']
-    for path in glob.glob(os.path.join(root,'src','*')) + glob.glob(os.path.join(root,'boot','*')):
-        txt = open(path,'r',encoding='utf-8',errors='ignore').read().lower()
-        for b in banned:
-            check(f'no "{b}" in {os.path.basename(path)}', b.lower() not in txt)
+    sources = glob.glob(os.path.join(root, 'src', '*')) + glob.glob(os.path.join(root, 'boot', '*'))
+    for path in sources:
+        txt = open(path, 'r', encoding='utf-8', errors='ignore').read().lower()
+        for item in banned:
+            check(f'no "{item}" in {os.path.basename(path)}', item.lower() not in txt)
 
-    # required files
-    for p in ['Makefile','README.md','docs/ARCHITECTURE.md','docs/FLASHING.md','docs/BUILD_AND_TEST.md','tools/mkimg.py','tools/linkflat.py']:
-        check(f'file exists: {p}', os.path.exists(os.path.join(root,p)))
+    required = [
+        'Makefile', 'README.md',
+        'docs/ARCHITECTURE.md', 'docs/FLASHING.md', 'docs/BUILD_AND_TEST.md',
+        'docs/ROADMAP.md',
+        'tools/mkimg.py', 'tools/pe2flat.py',
+        'tools/test_kernel_unicorn.py', 'tools/test_input.txt',
+        'tools/image_audit.py', 'tools/static_checks.py',
+        'tools/test_qemu.py',
+        'dist/linos-lite.img', 'dist/linos-lite-usb.img',
+    ]
+    for path in required:
+        check(f'file exists: {path}', os.path.exists(os.path.join(root, path)))
 
-    # Makefile has raw image targets
-    mk = open(os.path.join(root,'Makefile'),'r',encoding='utf-8',errors='ignore').read()
-    check('Makefile has usb target', '\nusb:' in mk)
-    check('Makefile has smoke target', '\nsmoke:' in mk)
-    check('Makefile uses -ffreestanding', '-ffreestanding' in mk)
-    check('Makefile uses -mno-red-zone', '-mno-red-zone' in mk)
+    makefile = open(os.path.join(root, 'Makefile'), 'r', encoding='utf-8', errors='ignore').read()
+    for target in ['all:', 'clean:', 'image:', 'usb:', 'dist:',
+                   'smoke:', 'audit:', 'test:', 'test-kernel:', 'test-qemu:']:
+        check(f'Makefile has {target} target', '\n' + target in makefile)
+    for flag in ['-ffreestanding', '-mno-red-zone', '-Wall', '-Wextra', '-Werror']:
+        check(f'Makefile uses {flag}', flag in makefile)
+
+    kernel_text = ''.join(
+        open(path, 'r', encoding='utf-8', errors='ignore').read()
+        for path in glob.glob(os.path.join(root, 'src', '*'))
+    )
+    for marker in ['[M1] serial ok', '[M2] gdt ok', '[M3] pmm ok',
+                   '[M4] vfs ok', '[M5] scheduler ok', '[M6] release checks ready']:
+        check(f'kernel contains milestone marker {marker}', marker in kernel_text)
 
     print('RESULT:', 'PASS' if ok else 'FAIL')
     return 0 if ok else 1
+
 
 if __name__ == '__main__':
     sys.exit(main())

@@ -52,9 +52,9 @@ QEMUFLAGS := -m 256M -no-reboot -display none -serial stdio \
 	-drive file=$(IMAGE),format=raw,if=ide \
 	-device isa-debug-exit,iobase=0xf4,iosize=0x04
 
-.PHONY: all clean image usb run smoke audit test test-kernel test-qemu
+.PHONY: all clean image usb dist run smoke audit test test-kernel test-qemu
 
-all: $(IMAGE)
+all: dist
 
 $(OBJ):
 	@$(PYTHON) -c "import os; os.makedirs('$(OBJ)', exist_ok=True)"
@@ -89,13 +89,17 @@ usb: $(IMAGE)
 
 image: $(IMAGE)
 
+# Keep the distributable raw images in sync with the build outputs.
+dist: $(IMAGE) usb
+	@$(PYTHON) -c "import shutil; shutil.copyfile('$(IMAGE)', 'dist/linos-lite.img'); shutil.copyfile('$(USB_IMAGE)', 'dist/linos-lite-usb.img'); print('dist images updated')"
+
 run: $(IMAGE)
 	$(QEMU) $(QEMUFLAGS)
 
 smoke: $(IMAGE)
 	$(PYTHON) tools/smoke.py $(IMAGE) $(MAP)
 
-audit: $(IMAGE) usb
+audit: dist
 	$(PYTHON) tools/static_checks.py .
 	$(PYTHON) tools/image_audit.py $(IMAGE) $(USB_IMAGE)
 
@@ -110,7 +114,7 @@ test: smoke audit test-kernel
 	@echo "For a real BIOS/QEMU boot test run: make test-qemu"
 
 test-qemu: $(IMAGE)
-	$(PYTHON) tools/test_qemu.py "$(QEMU)" "$(IMAGE)"
+	$(PYTHON) tools/test_qemu.py "$(QEMU)" "$(IMAGE)" tools/test_input.txt
 
 clean:
 	@$(PYTHON) -c "import shutil; shutil.rmtree('$(BUILD)', ignore_errors=True)"

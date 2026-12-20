@@ -1,6 +1,7 @@
 # Binaries / build output
 /build/
 *.img
+!/dist/*.img
 *.bin
 *.elf
 *.o

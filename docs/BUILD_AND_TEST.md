@@ -1,4 +1,21 @@
-# Build & Test
+# Build & test
+
+## Toolchain
+
+The Makefile defaults to the Windows/MSYS2 toolchain used during development:
+
+- `C:/msys64/ucrt64/bin/gcc.exe`
+- `C:/msys64/ucrt64/bin/ld.exe`
+- `C:/msys64/clang64/bin/nasm.exe`
+- `py -3` with the `unicorn` package
+
+Override as needed:
+
+```sh
+make TOOLBIN=/path/to/bin NASM=/path/to/nasm PYTHON=python3
+```
+
+Kernel compilation uses `-std=gnu17 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -mno-red-zone -mno-sse -mno-mmx -mno-sse2 -mno-80387 -m64 -fno-pic -fno-pie -O2`.
 
 ## Build
 
@@ -7,43 +24,73 @@ make clean
 make
 ```
 
-Toolchain defaults are set in `Makefile` for the WinLibs LLVM toolchain on this machine. Override:
+`make` is equivalent to `make all` and refreshes the distributable images in `dist/`.
 
-```sh
-make TOOLBIN=/path/to/tool/bin PYTHON=python
-```
+Outputs:
 
-Required tools:
-
-- `clang` (x86_64 freestanding target)
-- `nasm`
-- `python` (3.x)
-- `make`
-
-## Outputs
-
-- `build/linos-lite.img` - raw bootable image
-- `build/linos-lite-usb.img` - 4 MiB padded raw image (`make usb`)
+- `build/boot.bin` - 512-byte MBR boot sector
 - `build/kernel.bin` - flat kernel binary
-- `build/kernel.map` - symbol/section map
-- `build/boot.bin` - MBR boot sector
+- `build/kernel.map` - linked symbol map
+- `build/kernel.linkmap` - linker map
+- `build/linos-lite.img` - 1 MiB raw bootable image
+- `build/linos-lite-usb.img` - 4 MiB padded raw image
+- `dist/linos-lite.img` - distributable copy
+- `dist/linos-lite-usb.img` - distributable padded copy
 
 ## Tests
 
 ```sh
-make smoke     # host-side image/layout/symbol checks, no QEMU
-make test      # runs smoke (default safe test)
-make test-qemu # boots image in QEMU and checks serial markers
+make test       # full default test; no QEMU and no root
 ```
 
-`make test-qemu` expects `qemu-system-x86_64` on PATH (or `make test-qemu QEMU=/path/to/qemu-system-x86_64`).
+This runs:
+
+1. `tools/smoke.py` — MBR signature, kernel at LBA 1, expected entry bytes, symbol map.
+2. `tools/static_checks.py` — banned placeholder text, required files/targets/flags, milestone markers.
+3. `tools/image_audit.py` — 512-byte alignment, empty partition table, 1 MiB/4 MiB sizes, zero padding, dist/build equality, no host-path leaks, SHA256 output.
+4. `tools/test_kernel_unicorn.py` — executes the 64-bit kernel, feeds `tools/test_input.txt` to COM1, checks serial markers, PIC/PIT port writes, VFS commands, scheduler order, and clean `isa-debug-exit`.
+
+Useful individual targets:
+
+```sh
+make smoke
+make audit
+make test-kernel
+make test-qemu
+```
+
+`make test-qemu` is optional and needs QEMU:
+
+```sh
+make test-qemu QEMU=/path/to/qemu-system-x86_64
+```
+
+On the development host QEMU was blocked by Windows Smart App Control, so `make test-qemu` cannot run there. `make test` is the supported no-root verification path and passes without QEMU.
 
 ## Expected QEMU serial markers
 
 - `LinOS-Lite booting...`
 - `[M1] serial ok`
 - `[M1] console ok`
+- `[M2] gdt ok`
+- `[M2] idt ok`
+- `[M2] pic ok`
+- `[M2] pit ok`
+- `[M2] keyboard ok`
+- `[M3] paging ok`
+- `[M3] null guard ok`
+- `[M3] pmm ok`
+- `[M3] heap ok`
+- `[M3] memory self-test: PASS`
+- `[M4] vfs ok`
+- `[M4] vfs self-test: PASS`
+- `[M4] shell ready`
+- `[M4] shell exit ok`
+- `[M5] scheduler ok`
+- `[M5] scheduler self-test: PASS (order=ABcab)`
+- `[M6] release checks ready`
 - `KERNEL READY`
 - `selftest: PASS`
+- `LinOS-Lite 1.0 (M6)`
 
-The kernel also signals success to QEMU via `isa-debug-exit` (iobase `0xF4`, success value `0x10`).
+The kernel signals success through `isa-debug-exit` with value `0x10`; QEMU reports exit code `(0x10 << 1) | 1`, which is `33`.

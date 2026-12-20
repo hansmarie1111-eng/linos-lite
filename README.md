@@ -1,64 +1,53 @@
 # LinOS-Lite
 
-A small freestanding x86_64 hobby OS that boots from a raw disk image, prints to VGA text mode and COM1 serial, and runs a built-in shell. Designed for QEMU first, but the generated image is a raw bootable disk image you can also flash to a USB drive.
+LinOS-Lite 1.0 is a small freestanding x86_64 hobby OS. It boots from a raw MBR disk image, prints to VGA text mode and COM1 serial, exposes an interactive shell, and includes a host-side test gate that works without QEMU or administrator rights.
 
-## What works (M1 foundation in this build)
+## What works
 
-- Custom 16-bit MBR bootloader (NASM), BIOS LBA disk read (INT 13h AH=42h)
-- Loads kernel to physical `0x00100000` (1 MiB)
-- 32-bit protected mode transition, then 64-bit long mode enable (PAE + EFER.LME + paging)
-- Identity-mapped first 4 GiB via 2 MiB pages
-- VGA text console (80x25, 0xB8000) + COM1 serial mirror (115200 8N1)
-- `kprintf` (`%c %s %d %i %u %x %X %p %ld %lu %lx %lX %%`)
-- Basic self-tests and clean QEMU exit via `isa-debug-exit`
+- M1: custom 16-bit NASM MBR bootloader, A20, protected-mode copy, long-mode entry
+- M1: VGA text console (80x25), COM1 serial mirror (115200 8N1), `kprintf`, clean `isa-debug-exit`
+- M2: GDT/IDT, PIC remap, PIT 100 Hz tick, PS/2 keyboard queue, panic/exception reporting
+- M3: bitmap PMM, 4-level paging maintenance, unmapped null guard page, page faults, page-backed heap
+- M4: in-RAM VFS and shell (`help`, `ls`, `cat`, `touch`, `mkdir`, `write`, `rm`, `clear`, `mem`, `uptime`, `version`, `test`, `sched`, `ps`, `exit`)
+- M5: cooperative kernel threads, timer-driven sleep, wait queues, deterministic scheduler self-test
+- M6: zero-warning build, static source checks, image audit, Unicorn serial test, synced distributable raw images
 
-> Status note: M2-M6 (IDT/PIC/PIT/keyboard, PMM/paging/heap, VFS/shell, scheduler, full QEMU test gate) are the target milestones. This repository is structured so they build on the same boot + console + serial foundation. See `docs/ROADMAP.md`.
-
-## Build
-
-### Prerequisites (Windows, the environment this was built in)
-
-- NASM
-- Clang with x86_64-elf target support (WinLibs LLVM used here)
-- Python 3 (host-side image/link helper)
-- GNU Make (`C:\msys64\usr\bin\make.exe` works)
-
-The Makefile defaults to the WinLibs toolchain path used in this workspace. Override if needed:
-
-```sh
-make TOOLBIN=/path/to/bin PYTHON=python
-```
-
-### Build the bootable image
+## Quick start
 
 ```sh
 make clean
 make
+make test
 ```
 
-Outputs:
+`make` produces the bootable images in `build/` and copies them to `dist/`. `make test` runs the full no-QEMU validation: image smoke test, static checks, flashable-image audit, and the Unicorn kernel/serial test with scripted shell input.
 
-- `build/linos-lite.img` - raw bootable disk image (MBR + kernel)
-- `build/linos-lite-usb.img` - 4 MiB padded raw image (convenient for USB flashing) via `make usb`
-- `build/kernel.bin` - flat kernel binary
-- `build/kernel.map` - symbol/map output
-- `build/boot.bin` - 512-byte boot sector
+## Prerequisites
 
-### Create the flashable USB image
+Validated on Windows with MSYS2/GNU Make:
+
+- GCC and `ld` for x86_64 PE32+ objects (`C:/msys64/ucrt64/bin` by default)
+- NASM (`C:/msys64/clang64/bin/nasm.exe` by default)
+- Python 3 with the `unicorn` package for `make test`
+- GNU Make (`C:/msys64/usr/bin/make.exe` works here)
+
+Override the defaults if needed:
 
 ```sh
-make usb
+make TOOLBIN=/path/to/tool/bin NASM=/path/to/nasm PYTHON=python3
 ```
 
-This produces `build/linos-lite-usb.img` (raw, MBR-bootable). 
+The kernel itself is freestanding C17 plus NASM; Python is only used by host-side build and test helpers.
 
-Flash it to a USB drive (DANGEROUS: wipes the target device):
+## Build outputs
 
-- Linux: `sudo dd if=build/linos-lite-usb.img of=/dev/sdX bs=1M conv=fsync status=progress`
-- Windows (PowerShell, admin): use Rufus in **DD mode** or `usbimager` / `Win32DiskImager` with the `.img` file
-- macOS: `sudo dd if=build/linos-lite-usb.img of=/dev/rdiskN bs=1m`
-
-The image is a raw MBR disk image (like a tiny Linux hybrid image in spirit: just write it to the disk). It boots on BIOS/legacy-boot machines or QEMU. It does **not** include a UEFI loader.
+- `build/linos-lite.img` - raw bootable disk image (MBR + kernel at LBA 1)
+- `build/linos-lite-usb.img` - 4 MiB padded raw image for USB flashing
+- `dist/linos-lite.img` - distributable raw image, kept in sync by `make`
+- `dist/linos-lite-usb.img` - distributable padded raw image, kept in sync by `make`
+- `build/kernel.bin` - flat kernel binary
+- `build/kernel.map` - linked symbol map
+- `build/boot.bin` - 512-byte boot sector
 
 ## Run in QEMU
 
@@ -74,53 +63,82 @@ qemu-system-x86_64 -m 256M -nographic -serial stdio \
   -device isa-debug-exit,iobase=0xf4,iosize=0x04 -no-reboot
 ```
 
+Type `help` at the `lino$` prompt. Type `exit` to shut down cleanly through `isa-debug-exit`.
+
 Expected serial output includes:
 
 ```text
 LinOS-Lite booting...
 [M1] serial ok
 [M1] console ok
-LinOS-Lite M1 - boot + console + serial
-...
-selftest: PASS
+[M2] gdt ok
+[M2] idt ok
+[M2] pic ok
+[M2] pit ok
+[M3] paging ok
+[M3] pmm ok
+[M3] memory self-test: PASS
+[M4] vfs ok
+[M5] scheduler ok
+[M5] scheduler self-test: PASS
+[M6] release checks ready
 KERNEL READY
+selftest: PASS
 ```
 
 ## Test
 
 ```sh
-make smoke   # host-side image sanity checks (no QEMU required)
-make test    # boots in QEMU and checks serial markers (requires QEMU)
+make test       # default; no QEMU, no root
+make audit      # static checks + image audit
+make smoke      # image/symbol smoke checks
+make test-qemu  # optional real BIOS/QEMU boot test
 ```
 
-`make test` fails with a clear message if QEMU is not installed/available. On this development machine, Smart App Control (Windows SAC) blocked `qemu-system-x86_64.exe`; the build and smoke test still pass, but QEMU runtime verification must be run on a machine with QEMU allowed.
+`make test-qemu` expects `qemu-system-x86_64` on PATH, or pass `QEMU=/path/to/qemu-system-x86_64`. On the development machine, Windows Smart App Control blocked QEMU, so the default test path executes the 64-bit kernel in Unicorn and verifies serial markers, device port writes, scheduler ordering, VFS commands, and clean exit. This is the supported no-root validation path.
+
+## Flash to USB
+
+`dist/linos-lite-usb.img` is a raw, partitionless MBR image for legacy BIOS/CSM boot. It is not an ISO and has no UEFI loader.
+
+- Linux: `sudo dd if=dist/linos-lite-usb.img of=/dev/sdX bs=1M conv=fsync status=progress`
+- Windows: use Rufus in **DD image mode**, USBImager, or Win32DiskImager with `dist/linos-lite-usb.img`
+- macOS: `sudo dd if=dist/linos-lite-usb.img of=/dev/rdiskN bs=1m`
+
+This wipes the target device. Double-check the target before writing. See `docs/FLASHING.md` for details and `docs/BUILD_AND_TEST.md` for the full test matrix.
 
 ## Project layout
 
 ```text
-boot/bootloader.asm   - 16-bit MBR bootloader (LBA load, A20, PM switch)
-src/entry.asm         - 32-bit entry -> paging/long mode -> kmain
-src/kmain.c           - kernel main
-src/serial.c          - COM1 serial driver
-src/console.c         - VGA text console + serial mirror
-src/printf.c          - minimal kprintf
-src/string.c          - minimal memset/memcpy/strcmp/...
-src/exit.c            - isa-debug-exit / QEMU exit helpers
-include/              - freestanding headers
-kernel.ld             - linker script (reference)
-tools/linkflat.py     - links ELF64 ET_REL objects into a flat kernel binary
-tools/mkimg.py        - assembles boot.bin + kernel.bin into raw disk image
-tools/smoke.py        - host-side image validation
-tools/test_qemu.py    - QEMU boot/serial marker test
-docs/                 - design notes / roadmap
+boot/bootloader.asm     MBR bootloader (LBA load, A20, protected mode)
+src/entry.asm           32-bit entry, early paging, long mode
+src/isr.asm             interrupt gates and context_switch
+src/kmain.c             init order and milestone self-tests
+src/gdt.c src/idt.c     descriptor and interrupt tables
+src/pic.c src/pit.c     interrupt controller and timer
+src/keyboard.c          PS/2 keyboard queue
+src/pmm.c src/paging.c  bitmap PMM and paging API
+src/heap.c              page-backed kernel heap
+src/vfs.c src/shell.c   RAM filesystem and interactive shell
+src/sched.c             threads, sleep, wait queues
+src/serial.c src/console.c src/printf.c
+tools/pe2flat.py        PE32+ to flat binary extractor
+tools/mkimg.py          raw disk image packer
+tools/smoke.py          image/symbol smoke test
+tools/static_checks.py  source/build configuration checks
+tools/image_audit.py    flashable raw image audit
+tools/test_kernel_unicorn.py  no-QEMU kernel/serial test
+tools/test_qemu.py      optional real QEMU boot test
+docs/                   architecture, build/test, flashing, roadmap
 ```
 
 ## Design notes
 
-- The bootloader reads `KERNEL_SECTORS` sectors from LBA 1 to a real-mode buffer at `0x10000`, then copies to `0x100000` after entering protected mode.
-- The kernel is linked as a flat binary at `0x00100000`. A small Python linker (`tools/linkflat.py`) performs ELF64 relocations and emits a flat image (works around missing/unblocked objcopy/PE-ELF toolchain quirks on this host).
-- `entry.asm` builds identity-mapped 2 MiB pages for the first 4 GiB at `0x01000000`, enables long mode, and calls `kmain`.
-- No libc, no host headers in the kernel build; freestanding C17.
+- The bootloader reads `KERNEL_SECTORS` sectors from LBA 1 into `0x10000`, then copies the kernel to `0x00100000` after entering protected mode.
+- `entry.asm` builds identity-mapped 2 MiB pages for the first 4 GiB at `0x01000000`, enables PAE/LME/paging, loads the long-mode GDT, and calls `kmain`.
+- `paging_init()` later splits the first 2 MiB into 4 KiB pages at `0x01006000`; page 0 stays unmapped as a null pointer guard.
+- The release build avoids embedded timestamps, so repeated clean builds produce byte-identical images.
+- The host is unable to use `objcopy` reliably here, so GCC and `ld -m i386pep` emit PE32+ and `tools/pe2flat.py` extracts the flat kernel image.
 
 ## License
 

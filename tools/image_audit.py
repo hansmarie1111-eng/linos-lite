@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Host-side secure/static checks for the raw bootable image.
 No QEMU, no root. Validates flashable raw-MBR image properties."""
+import hashlib
 import os, sys, struct
 
 def read(path):
@@ -39,6 +40,20 @@ def main():
         check('USB padding is zeroed', all(b == 0 for b in usb[len(img):]), 'non-zero padding')
     else:
         check('USB image exists', False, f'missing {usb_path}')
+
+    # distributed images must match freshly built ones
+    dist_img = os.path.join(os.path.dirname(img_path) or '.', '..', 'dist', os.path.basename(img_path))
+    dist_usb = os.path.join(os.path.dirname(img_path) or '.', '..', 'dist', os.path.basename(usb_path))
+    check('dist raw image exists', os.path.exists(dist_img), dist_img)
+    if os.path.exists(dist_img):
+        check('dist raw image matches build', open(dist_img, 'rb').read() == img)
+    check('dist USB image exists', os.path.exists(dist_usb), dist_usb)
+    if os.path.exists(dist_usb) and os.path.exists(usb_path):
+        check('dist USB image matches build', open(dist_usb, 'rb').read() == open(usb_path, 'rb').read())
+    if os.path.exists(dist_img):
+        print('SHA256 dist/linos-lite.img:', hashlib.sha256(open(dist_img, 'rb').read()).hexdigest())
+    if os.path.exists(dist_usb):
+        print('SHA256 dist/linos-lite-usb.img:', hashlib.sha256(open(dist_usb, 'rb').read()).hexdigest())
 
     # no accidental secrets / host paths baked in kernel binary
     low = img.lower()

@@ -8,6 +8,7 @@
 #include "sched.h"
 #include "pit.h"
 #include "heap.h"
+#include "io.h"
 #include "printf.h"
 #include "string.h"
 
@@ -232,6 +233,7 @@ void sched_selftest(void)
 {
     int failed = 0;
 
+    cpu_cli();
     memset(test_log, 0, sizeof(test_log));
     test_log_length = 0;
     waitqueue_init(&test_queue);
@@ -257,4 +259,5 @@ void sched_selftest(void)
         failed++;
     kprintf("[M5] scheduler self-test: %s (order=%s)\n",
             failed ? "FAIL" : "PASS", test_log);
+    cpu_sti();
 }

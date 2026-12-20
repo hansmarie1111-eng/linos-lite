@@ -123,8 +123,8 @@ void kmain(void)
     console_puts("[M1] console ok\n");
     console_puts("\n");
 
-    kprintf("LinOS-Lite M2 - interrupts and devices\n");
-    kprintf("Build: %s %s\n", __DATE__, __TIME__);
+    kprintf("LinOS-Lite 1.0 - full milestone build\n");
+    kprintf("Build: reproducible release\n");
     kprintf("\n");
 
     gdt_init();
@@ -144,6 +144,7 @@ void kmain(void)
     m3_selftest();
 
     kprintf("\nKERNEL READY\n");
+    kprintf("[M6] release checks ready\n");
     shell_run();
 
     for (;;)

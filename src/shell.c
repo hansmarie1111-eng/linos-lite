@@ -138,7 +138,7 @@ static void dispatch(char *line)
     } else if (strcmp(command, "uptime") == 0) {
         kprintf("uptime: %u ticks\n", (unsigned)pit_ticks());
     } else if (strcmp(command, "version") == 0) {
-        kprintf("LinOS-Lite 0.1 (M4)\n");
+        kprintf("LinOS-Lite 1.0 (M6)\n");
     } else if (strcmp(command, "test") == 0) {
         vfs_selftest();
     } else if (strcmp(command, "sched") == 0) {
