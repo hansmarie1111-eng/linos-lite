@@ -34,6 +34,8 @@ KERNEL_OBJS := \
 	$(OBJ)/pmm.o \
 	$(OBJ)/paging.o \
 	$(OBJ)/heap.o \
+	$(OBJ)/vfs.o \
+	$(OBJ)/shell.o \
 	$(OBJ)/panic.o
 
 KERNEL_BIN := $(BUILD)/kernel.bin
@@ -97,7 +99,7 @@ audit: $(IMAGE) usb
 	$(PYTHON) tools/image_audit.py $(IMAGE) $(USB_IMAGE)
 
 test-kernel: $(KERNEL_BIN)
-	$(PYTHON) tools/test_kernel_unicorn.py $(KERNEL_BIN) $(MAP)
+	$(PYTHON) tools/test_kernel_unicorn.py $(KERNEL_BIN) $(MAP) --input-file tools/test_input.txt
 
 # The default test does not require QEMU. It executes the kernel in Unicorn,
 # checks serial assertions, and audits the flashable raw image.

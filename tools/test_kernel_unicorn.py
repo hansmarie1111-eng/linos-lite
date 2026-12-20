@@ -33,6 +33,14 @@ DEFAULT_EXPECT = [
     '[M3] pmm ok',
     '[M3] heap ok',
     '[M3] memory self-test: PASS',
+    '[M4] vfs ok',
+    '[M4] vfs self-test: PASS',
+    '[M4] shell ready',
+    '[M4] shell exit ok',
+    '[vfs] created /hello',
+    '[vfs] wrote /hello',
+    'LinOS-Lite RAM filesystem',
+    'LinOS-Lite 0.1 (M4)',
     'selftest: PASS',
     'KERNEL READY',
 ]
@@ -45,6 +53,10 @@ def parse_args(argv):
         a = argv[i]
         if a == '--input':
             args['input'] = argv[i + 1].replace('\\n', '\n')
+            i += 2
+        elif a == '--input-file':
+            with open(argv[i + 1], 'r', encoding='utf-8') as f:
+                args['input'] = f.read()
             i += 2
         elif a == '--expect':
             args['expect'].append(argv[i + 1].replace('\\n', '\n'))

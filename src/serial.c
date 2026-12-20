@@ -43,3 +43,14 @@ void serial_puts(const char *s)
     while (*s)
         serial_putc(*s++);
 }
+
+char serial_getc(void)
+{
+    u32 guard = 0;
+
+    while ((in_port(COM1_BASE + 5) & 0x01) == 0) {
+        if (++guard >= 200000000u)
+            return 0;
+    }
+    return (char)in_port(COM1_BASE);
+}

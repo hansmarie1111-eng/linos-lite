@@ -16,6 +16,8 @@
 #include "pmm.h"
 #include "paging.h"
 #include "heap.h"
+#include "vfs.h"
+#include "shell.h"
 
 static void selftest(void)
 {
@@ -132,6 +134,7 @@ void kmain(void)
     paging_init();
     pmm_init();
     heap_init();
+    vfs_init();
     cpu_sti();
 
     selftest();
@@ -139,7 +142,7 @@ void kmain(void)
     m3_selftest();
 
     kprintf("\nKERNEL READY\n");
-    qemu_exit_success();
+    shell_run();
 
     for (;;)
         __asm__ __volatile__("hlt");

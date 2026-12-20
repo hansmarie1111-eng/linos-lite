@@ -1,0 +1,13 @@
+help
+ls /
+cat /README
+touch /hello
+write /hello LinOS-Lite
+cat /hello
+mkdir /docs2
+ls /
+test
+mem
+uptime
+version
+exit
