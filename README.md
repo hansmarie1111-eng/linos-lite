@@ -92,14 +92,58 @@ selftest: PASS
 make test       # default; no QEMU, no root
 make audit      # static checks + image audit
 make smoke      # image/symbol smoke checks
+make selftest   # no toolchain: full gate against the dist/ artifacts
 make test-qemu  # optional real BIOS/QEMU boot test on the host
-make test-docker # BIOS/QEMU boot test inside a Docker container
-make test-wsl    # BIOS/QEMU boot test inside WSL2
+```
+
+### No toolchain, no admin (any machine with Python 3)
+
+`make selftest` (or `python3 tools/selftest.py`) runs the complete test gate
+— static checks, image audit, smoke, and the Unicorn serial/scripted-shell
+kernel test — against the committed `dist/` artifacts. Only Python 3 and the
+`unicorn` package are required:
+
+```sh
+pip install --user unicorn    # no admin needed
+python3 tools/selftest.py     # Windows: py -3 tools\selftest.py
 ```
 
 `make test-qemu` expects `qemu-system-x86_64` on PATH, or pass `QEMU=/path/to/qemu-system-x86_64`. On the development machine, Windows Smart App Control blocked QEMU, so the default test path executes the 64-bit kernel in Unicorn and verifies serial markers, device port writes, scheduler ordering, VFS commands, and clean exit. This is the supported no-root validation path.
 
 If QEMU is blocked but you have a container runtime, `make test-docker` runs the real BIOS/QEMU boot test inside a Docker container (`ubuntu:24.04` by default, QEMU installed on first use; override with `--container` via `tools/test_docker.py`). `make test-wsl` does the same inside WSL2 via `/mnt/c/...` paths. Both exit `33` (the `isa-debug-exit` success value) and print the same marker assertions as `make test-qemu`.
+
+## Test on another machine (no admin, no QEMU)
+
+**Fastest path — no compiler at all.** The repo ships the test artifacts
+(`dist/linos-lite.img`, `dist/linos-lite-usb.img`, `dist/kernel.bin`,
+`dist/kernel.map`). With only Python 3 and the `unicorn` package
+(`pip install --user unicorn`, no admin needed) the full gate runs:
+
+```sh
+python3 tools/selftest.py     # Windows: py -3 tools\selftest.py
+```
+
+It runs the static source checks, the image audit, the smoke test, and the
+Unicorn serial/scripted-shell kernel test against the bundled artifacts.
+
+**Full rebuild on the target machine (optional).** `make test` works
+without QEMU or root given a toolchain. On Linux/macOS the build switches to
+the native ELF pipeline automatically:
+
+- **Debian/Ubuntu**: `sudo apt install gcc nasm make python3-pip`, then
+  `make clean && make && make test` (or `./run-tests.sh`)
+- **Windows without admin**: MSYS2 into a user-writable folder, then
+  `run-tests.ps1`
+
+`make bundle` creates `linos-lite-src.tar.gz` — the whole repo including the
+`dist/` artifacts. On the target machine:
+
+```sh
+tar xzf linos-lite-src.tar.gz
+cd linos-lite
+python3 tools/selftest.py     # no toolchain needed
+./run-tests.sh                # optional: full rebuild + test (Linux/macOS/WSL)
+```
 
 ## Flash to USB
 
@@ -134,6 +178,8 @@ tools/image_audit.py    flashable raw image audit
 tools/test_kernel_unicorn.py  no-QEMU kernel/serial test
 tools/test_qemu.py      optional real QEMU boot test on the host
 tools/test_docker.py    QEMU boot test in a Docker/WSL container
+run-tests.sh            portable no-QEMU test gate (Linux/macOS/WSL)
+run-tests.ps1           portable no-QEMU test gate (Windows, no admin)
 docs/                   architecture, build/test, flashing, roadmap
 ```
 

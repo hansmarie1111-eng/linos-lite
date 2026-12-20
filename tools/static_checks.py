@@ -26,18 +26,20 @@ def main():
         'Makefile', 'README.md',
         'docs/ARCHITECTURE.md', 'docs/FLASHING.md', 'docs/BUILD_AND_TEST.md',
         'docs/ROADMAP.md',
-        'tools/mkimg.py', 'tools/pe2flat.py',
+        'tools/mkimg.py', 'tools/pe2flat.py', 'tools/elf2flat.py',
         'tools/test_kernel_unicorn.py', 'tools/test_input.txt',
         'tools/image_audit.py', 'tools/static_checks.py',
-        'tools/test_qemu.py',
+        'tools/test_qemu.py', 'tools/selftest.py',
         'dist/linos-lite.img', 'dist/linos-lite-usb.img',
+        'dist/kernel.bin', 'dist/kernel.map',
     ]
     for path in required:
         check(f'file exists: {path}', os.path.exists(os.path.join(root, path)))
 
     makefile = open(os.path.join(root, 'Makefile'), 'r', encoding='utf-8', errors='ignore').read()
     for target in ['all:', 'clean:', 'image:', 'usb:', 'dist:',
-                   'smoke:', 'audit:', 'test:', 'test-kernel:', 'test-qemu:']:
+                   'smoke:', 'audit:', 'test:', 'test-kernel:', 'test-qemu:',
+                   'selftest:']:
         check(f'Makefile has {target} target', '\n' + target in makefile)
     for flag in ['-ffreestanding', '-mno-red-zone', '-Wall', '-Wextra', '-Werror']:
         check(f'Makefile uses {flag}', flag in makefile)

@@ -95,6 +95,51 @@ Notes:
 - Exit codes: `0` all markers + clean exit, `1` boot/assertion failure,
   `2` runtime unavailable (Docker daemon stopped, WSL not installed).
 
+## Portable test gate (another machine, no admin)
+
+### Option A - no toolchain at all (Python + unicorn only)
+
+The repo ships the test artifacts in `dist/` (`linos-lite.img`,
+`linos-lite-usb.img`, `kernel.bin`, `kernel.map`). If the target machine has
+Python 3, the entire gate runs without any compiler:
+
+```sh
+pip install --user unicorn        # no admin needed
+python3 tools/selftest.py         # Windows: py -3 tools\selftest.py
+```
+
+Exit codes: `0` all checks pass, `1` a check failed, `2` missing
+prerequisite (dist artifacts or unicorn). `make selftest` runs the same
+script through the Makefile.
+
+### Option B - full rebuild with the native toolchain
+
+On Linux/macOS the build switches to the native ELF pipeline automatically
+(`KFORMAT=elf`, `tools/elf2flat.py` extracts the flat kernel; on Windows the
+PE/COFF pipeline stays the default for byte-stable release images). This
+only needs the machine's regular gcc + ld + NASM + GNU make:
+
+- **Debian/Ubuntu**: `sudo apt install gcc nasm make python3-pip`
+- **macOS**: `brew install nasm make` (clang/gcc and ld are built in)
+- **Windows without admin**: MSYS2 into a user-writable directory, then
+  `pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-nasm make`
+
+`make bundle` creates `linos-lite-src.tar.gz` (whole repo including the
+`dist/` artifacts). On the target machine:
+
+```sh
+tar xzf linos-lite-src.tar.gz && cd linos-lite
+python3 tools/selftest.py         # Option A first
+make clean && make && make test   # Option B, or ./run-tests.sh
+```
+
+`run-tests.sh` (Linux/macOS/WSL) and `run-tests.ps1` (Windows) auto-detect
+compilers (`CC`/`LD`/`NASM`/`PYTHON` environment variables override
+detection, plus `MAKE_BIN` for GNU make in `run-tests.sh`) and install the
+Python `unicorn` package (`pip --user`, or a local `.venv` when the
+environment is externally-managed) before running
+`make clean && make && make test`.
+
 ## Expected QEMU serial markers
 
 - `LinOS-Lite booting...`

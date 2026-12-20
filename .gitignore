@@ -6,8 +6,11 @@
 *.elf
 *.o
 *.map
+!/dist/*.bin
+!/dist/*.map
 __pycache__/
 *.pyc
+linos-lite-src.tar.gz
 
 # OS junk
 .DS_Store
